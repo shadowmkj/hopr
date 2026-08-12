@@ -456,6 +456,60 @@ mod tests {
         assert!(!is_binary_file(Path::new("README.md")));
         assert!(!is_binary_file(Path::new("main.rs")));
     }
+
+    // Task 2: keyword ordering is strictly left-to-right
+    #[test]
+    fn test_matches_keywords_ordering() {
+        // Forward order: "ABC" before "README" → matches
+        assert!(matches_keywords(
+            Path::new("/projects/ABC/README.md"),
+            &["ABC", "README"]
+        ));
+        // Reverse order: "README" appears before "ABC" in path → does NOT match
+        assert!(!matches_keywords(
+            Path::new("/projects/README/ABC.txt"),
+            &["ABC", "README"]
+        ));
+        // Case-insensitive: lowercase keywords still match
+        assert!(matches_keywords(
+            Path::new("/projects/abc/readme.md"),
+            &["ABC", "README"]
+        ));
+        // A keyword that appears twice must appear twice in sequence
+        assert!(matches_keywords(
+            Path::new("/tmux/tmux.conf"),
+            &["tmux", "tmux"]
+        ));
+        // Only one occurrence of "tmux" — second keyword cannot match after the first consumed it
+        assert!(!matches_keywords(
+            Path::new("/config/tmux.conf"),
+            &["tmux", "tmux"]
+        ));
+        // The DEF path must not match ["ABC", "README"]
+        assert!(!matches_keywords(
+            Path::new("/projects/DEF/README.md"),
+            &["ABC", "README"]
+        ));
+    }
+
+    // Task 3: is_binary_file edge cases
+    #[test]
+    fn test_is_binary_file_edge_cases() {
+        // No extension at all → not binary (treat as text)
+        assert!(!is_binary_file(Path::new("Makefile")));
+        assert!(!is_binary_file(Path::new("Dockerfile")));
+        // Hidden file with no extension → not binary
+        assert!(!is_binary_file(Path::new(".bashrc")));
+        assert!(!is_binary_file(Path::new(".gitignore")));
+        // Only the LAST extension counts — ".png.bak" → last ext is "bak", not binary
+        assert!(!is_binary_file(Path::new("readme.png.bak")));
+        // Uppercase extensions are normalised → still binary
+        assert!(is_binary_file(Path::new("photo.PNG")));
+        assert!(is_binary_file(Path::new("lib.SO")));
+        // Other known binary extensions
+        assert!(is_binary_file(Path::new("archive.tar")));
+        assert!(is_binary_file(Path::new("data.sqlite")));
+    }
 }
 
 
