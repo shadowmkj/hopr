@@ -107,7 +107,10 @@ impl Database {
     pub fn query(&mut self, keywords: &[impl AsRef<str>]) -> Result<&Record> {
         let now = utils::current_time().context("while attempting to get current time")?;
 
-        // 1. Prioritize direct relative/absolute path match on disk
+        // Stage 1: Try treating the keywords as a direct path. Joining them with
+        // "/" covers the common `hopr src main.rs` case. Joining with " " handles
+        // filenames that contain spaces. The single-keyword branch handles absolute
+        // paths passed verbatim.
         let path_slash = keywords.iter().map(|k| k.as_ref()).collect::<Vec<_>>().join("/");
         let path_space = keywords.iter().map(|k| k.as_ref()).collect::<Vec<_>>().join(" ");
 
@@ -127,23 +130,18 @@ impl Database {
             return self.get_or_insert_record(canon_path, now);
         }
 
-        // 2. Prioritize matching file in the current working directory or its subdirectories
-        if let Ok(cwd) = utils::current_dir() {
-            if let Some(local_path) = utils::find_file_in_dir(&cwd, keywords) {
-                if let Ok(canon_local) = canonicalize(local_path) {
-                    if canon_local.is_file() {
-                        return self.get_or_insert_record(canon_local, now);
-                    }
-                }
-            }
-        }
-
-        // 3. Fallback to global history records by frecency score (ignoring binary files)
+        // Stage 2: Search global history by frecency score. Binary-extension
+        // paths are excluded so we never open a .png or .so by accident.
+        // matches_keywords enforces strict left-to-right ordering, so
+        // `hopr ABC README` cannot accidentally match /projects/DEF/README.md.
         let best_idx = self
             .records
             .iter()
             .enumerate()
-            .filter(|(_, record)| !utils::is_binary_file(&record.path) && utils::matches_keywords(&record.path, keywords))
+            .filter(|(_, record)| {
+                !utils::is_binary_file(&record.path)
+                    && utils::matches_keywords(&record.path, keywords)
+            })
             .max_by(|(_, a), (_, b)| a.score(now).total_cmp(&b.score(now)))
             .map(|(idx, _)| idx);
 
@@ -156,6 +154,7 @@ impl Database {
             Err(anyhow!("Did not find record matching query"))
         }
     }
+
 }
 
 pub type Epoch = u64;
